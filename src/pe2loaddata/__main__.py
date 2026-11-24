@@ -104,11 +104,27 @@ def headless(
 
     handler = content.Handler()
 
-    # Reading as a string seems to handle better the current syntax
+    # In the example we've been given of un-exported XMLs, there is an extra short element found at the 
+    # end of the file that breaks XML parsing. As a hack for now, if parsing fails just try truncating the data
+    # (a few times, not indefinitely) to see if valid XML gets found, eventually give up
     with open(index_file,'r') as i_f:
         index_file_string = i_f.read()
-    
-    xml.sax.parseString(index_file_string, handler)
+    try:
+        xml.sax.parseString(index_file_string, handler)
+    except:
+        lines = []
+        max_tries = 20
+        with open(index_file,'r') as i_f:
+            lines.append(i_f.readlines())
+        truncation_count = 1
+        while truncation_count < max_tries:
+            try:
+                xml.sax.parseString("".join(lines[0][:-truncation_count]),handler)
+                break
+            except Exception:
+                truncation_count += 1
+        if truncation_count == max_tries:
+            print(f"This XML file could not be read, even with truncation; please ensure your file is valid")
 
     images = handler.root.images.images
     plates = handler.root.plates.plates
