@@ -20,7 +20,7 @@ the Phenix index XML metadata file. If on s3, use full s3 URI, starting with 's3
 """
 
 search_subdirectories_help = """
-Look for image files in the index-directory and subdirectories. Default is false; set to true if files are on s3.
+Look for image files in the index-directory and subdirectories. Default is false; set to true if files are on s3 OR in per-well subfolders.
 """
 
 illum_only_help = """
@@ -73,7 +73,10 @@ def headless(
     channels = dict([(str(k).replace(" ", ""), v) for (k, v) in channels.items()])
 
     if not index_file:
-        index_file = glob.glob(os.path.join(index_directory, "Index*xml"))[0]
+        if not search_subdirectories:
+            index_file = glob.glob(os.path.join(index_directory, "*ndex*xml"))[0]
+        else:
+            index_file = glob.glob(os.path.join(index_directory, "**/*ndex*xml"),recursive=True)[0]
 
     if "s3" in index_file:
         remote = True
@@ -101,7 +104,27 @@ def headless(
 
     handler = content.Handler()
 
-    xml.sax.parse(index_file, handler)
+    # In the example we've been given of un-exported XMLs, there is an extra short element found at the 
+    # end of the file that breaks XML parsing. As a hack for now, if parsing fails just try truncating the data
+    # (a few times, not indefinitely) to see if valid XML gets found, eventually give up
+    with open(index_file,'r') as i_f:
+        index_file_string = i_f.read()
+    try:
+        xml.sax.parseString(index_file_string, handler)
+    except:
+        lines = []
+        max_tries = 20
+        with open(index_file,'r') as i_f:
+            lines.append(i_f.readlines())
+        truncation_count = 2
+        while truncation_count < max_tries:
+            try:
+                xml.sax.parseString("".join(lines[0][:-truncation_count]+lines[0][-1]),handler)
+                break
+            except Exception:
+                truncation_count += 1
+        if truncation_count == max_tries:
+            print(f"This XML file could not be read, even with truncation; please ensure your file is valid")
 
     images = handler.root.images.images
     plates = handler.root.plates.plates
@@ -129,11 +152,15 @@ def headless(
                     return
                 os.remove(index_file)
             else:
+                if index_directory == '.' and os.path.dirname(index_file)!=index_directory:
+                    index_directory = os.path.dirname(index_file)
                 for dir_root, directories, filenames in os.walk(index_directory):
                     for filename in filenames:
                         if filename.endswith(".tiff"):
                             paths[filename] = dir_root
         else:
+            if index_directory == '.' and os.path.dirname(index_file)!=index_directory:
+                index_directory = os.path.dirname(index_file)
             for filename in os.listdir(index_directory):
                 paths[filename] = index_directory
 
