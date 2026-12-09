@@ -116,10 +116,10 @@ def headless(
         max_tries = 20
         with open(index_file,'r') as i_f:
             lines.append(i_f.readlines())
-        truncation_count = 1
+        truncation_count = 2
         while truncation_count < max_tries:
             try:
-                xml.sax.parseString("".join(lines[0][:-truncation_count]),handler)
+                xml.sax.parseString("".join(lines[0][:-truncation_count]+lines[0][-1]),handler)
                 break
             except Exception:
                 truncation_count += 1
